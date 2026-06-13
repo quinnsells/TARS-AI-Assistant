@@ -53,6 +53,28 @@ def token_path() -> Path:
 	return Path(os.environ.get("GOOGLE_TOKEN", str(_config_dir() / "google_token.json")))
 
 
+def client_config_from_env() -> dict | None:
+	"""Build an installed-app OAuth client config from env, if id+secret are set.
+
+	Lets you skip downloading the credentials JSON: just put GOOGLE_CLIENT_ID and
+	GOOGLE_CLIENT_SECRET in .env. Returns None when they're absent (fall back to the file).
+	"""
+	cid = os.environ.get("GOOGLE_CLIENT_ID")
+	secret = os.environ.get("GOOGLE_CLIENT_SECRET")
+	if not (cid and secret):
+		return None
+	return {
+		"installed": {
+			"client_id": cid,
+			"client_secret": secret,
+			"auth_uri": "https://accounts.google.com/o/oauth2/auth",
+			"token_uri": "https://oauth2.googleapis.com/token",
+			"auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+			"redirect_uris": ["http://localhost"],
+		}
+	}
+
+
 def _creds():
 	from google.auth.transport.requests import Request
 	from google.oauth2.credentials import Credentials

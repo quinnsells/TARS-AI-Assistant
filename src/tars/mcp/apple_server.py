@@ -105,9 +105,14 @@ def apple_calendar_events(days_ahead: int = 1) -> str:
 		return f"No calendar events in the next {days_ahead} day(s)."
 
 	lines = []
+	seen = set()  # the same event can appear in multiple calendars; show it once
 	for ev in sorted(events, key=lambda e: e.startDate().timeIntervalSince1970()):
 		start = datetime.datetime.fromtimestamp(ev.startDate().timeIntervalSince1970())
 		title = ev.title() or "(untitled)"
+		key = (title, start, ev.isAllDay())
+		if key in seen:
+			continue
+		seen.add(key)
 		when = "all day" if ev.isAllDay() else start.strftime("%a %m-%d %H:%M")
 		loc = ev.location()
 		suffix = f"  @ {loc}" if loc else ""
