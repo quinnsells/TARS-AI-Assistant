@@ -8,6 +8,7 @@ This is the text adapter's backend; the voice adapter will call `run_turn` direc
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 from contextlib import asynccontextmanager
@@ -33,8 +34,17 @@ class AppContext:
 	store: Store
 	llm: LLMClient
 	registry: ToolRegistry
-	mcp: MCPConnection
+	mcps: list[MCPConnection]
 	gate: ConfirmGate
+
+
+# Provider name -> module run as an MCP stdio server (`python -m <module>`).
+_MCP_MODULES = {
+	"apple": "tars.mcp.apple_server",
+	"google": "tars.mcp.google_server",
+	"m365": "tars.mcp.m365_server",
+	"toy": "tars.mcp.toy_server",
+}
 
 
 @asynccontextmanager
@@ -45,9 +55,22 @@ async def lifespan(app: FastAPI):
 	llm = LLMClient(settings.omlx_base_url, settings.model, http, settings.omlx_api_key)
 
 	registry = ToolRegistry()
-	mcp = MCPConnection(command=sys.executable, args=["-m", "tars.mcp.toy_server"])
-	await mcp.connect()
-	await mcp.register_into(registry)
+	mcps: list[MCPConnection] = []
+	for name in settings.mcp_servers:
+		module = _MCP_MODULES.get(name)
+		if module is None:
+			print(f"[mcp] unknown server {name!r}; skipping")
+			continue
+		conn = MCPConnection(command=sys.executable, args=["-m", module])
+		try:
+			await conn.connect()
+			await conn.register_into(registry)
+			mcps.append(conn)
+			print(f"[mcp] connected {name!r} ({module})")
+		except Exception as exc:  # one provider failing must not take down the core
+			print(f"[mcp] failed to start {name!r}: {exc}")
+			with contextlib.suppress(Exception):
+				await conn.close()
 
 	app.state.ctx = AppContext(
 		settings=settings,
@@ -55,13 +78,15 @@ async def lifespan(app: FastAPI):
 		store=store,
 		llm=llm,
 		registry=registry,
-		mcp=mcp,
+		mcps=mcps,
 		gate=ConfirmGate(),
 	)
 	try:
 		yield
 	finally:
-		await mcp.close()
+		for conn in mcps:
+			with contextlib.suppress(Exception):
+				await conn.close()
 		await http.aclose()
 		store.close()
 

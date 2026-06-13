@@ -1,0 +1,150 @@
+"""Google MCP stdio server: Gmail search + Calendar events — read-only.
+
+Uses OAuth (installed-app flow). Run `python scripts/auth_google.py` once to authorize in a
+browser; that writes a token this server then loads and refreshes. Only Google API calls leave
+the machine — credentials and token stay on disk under ~/.config/tars/.
+
+Env:
+  GOOGLE_CREDENTIALS  OAuth client file (default ~/.config/tars/google_credentials.json)
+  GOOGLE_TOKEN        saved token        (default ~/.config/tars/google_token.json)
+
+Run standalone:  python -m tars.mcp.google_server
+"""
+
+from __future__ import annotations
+
+import datetime
+import os
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+from mcp.server.fastmcp import FastMCP
+
+load_dotenv()
+mcp = FastMCP("tars-google")
+
+SCOPES = [
+	"https://www.googleapis.com/auth/gmail.readonly",
+	"https://www.googleapis.com/auth/calendar.readonly",
+]
+
+try:
+	from mcp.types import ToolAnnotations
+
+	_READ_ONLY: dict[str, Any] = {"annotations": ToolAnnotations(readOnlyHint=True)}
+except Exception:  # pragma: no cover
+	_READ_ONLY = {}
+
+
+def _config_dir() -> Path:
+	d = Path(os.environ.get("TARS_CONFIG_DIR", str(Path.home() / ".config" / "tars")))
+	d.mkdir(parents=True, exist_ok=True)
+	return d
+
+
+def credentials_path() -> Path:
+	return Path(
+		os.environ.get("GOOGLE_CREDENTIALS", str(_config_dir() / "google_credentials.json"))
+	)
+
+
+def token_path() -> Path:
+	return Path(os.environ.get("GOOGLE_TOKEN", str(_config_dir() / "google_token.json")))
+
+
+def _creds():
+	from google.auth.transport.requests import Request
+	from google.oauth2.credentials import Credentials
+
+	tp = token_path()
+	if not tp.exists():
+		raise RuntimeError("Google is not authorized yet. Run:  python scripts/auth_google.py")
+	creds = Credentials.from_authorized_user_file(str(tp), SCOPES)
+	if creds and creds.expired and creds.refresh_token:
+		creds.refresh(Request())
+		tp.write_text(creds.to_json())
+	return creds
+
+
+def _service(name: str, version: str):
+	from googleapiclient.discovery import build
+
+	return build(name, version, credentials=_creds(), cache_discovery=False)
+
+
+@mcp.tool(
+	description=(
+		"List the user's Google Calendar events within the next `days_ahead` days (default 1). "
+		"Read-only."
+	),
+	**_READ_ONLY,
+)
+def gcal_events(days_ahead: int = 1) -> str:
+	now = datetime.datetime.now(datetime.UTC)
+	end = now + datetime.timedelta(days=max(1, days_ahead))
+	svc = _service("calendar", "v3")
+	result = (
+		svc.events()
+		.list(
+			calendarId="primary",
+			timeMin=now.isoformat(),
+			timeMax=end.isoformat(),
+			singleEvents=True,
+			orderBy="startTime",
+			maxResults=50,
+		)
+		.execute()
+	)
+	items = result.get("items", [])
+	if not items:
+		return f"No Google Calendar events in the next {days_ahead} day(s)."
+	lines = []
+	for ev in items:
+		start = ev.get("start", {})
+		when = start.get("dateTime") or start.get("date") or "?"
+		title = ev.get("summary", "(untitled)")
+		loc = ev.get("location")
+		lines.append(f"{when}  {title}" + (f"  @ {loc}" if loc else ""))
+	return "Google Calendar:\n" + "\n".join(lines)
+
+
+@mcp.tool(
+	description=(
+		"Search the user's Gmail with a Gmail query string (e.g. 'from:sam newer_than:7d', "
+		"'is:unread', 'subject:invoice') and return matching message senders, subjects, and "
+		"snippets. Read-only."
+	),
+	**_READ_ONLY,
+)
+def gmail_search(query: str, max_results: int = 10) -> str:
+	svc = _service("gmail", "v1")
+	listing = (
+		svc.users()
+		.messages()
+		.list(userId="me", q=query, maxResults=max(1, min(max_results, 25)))
+		.execute()
+	)
+	ids = [m["id"] for m in listing.get("messages", [])]
+	if not ids:
+		return f"No Gmail messages matching {query!r}."
+	rows = []
+	for mid in ids:
+		msg = (
+			svc.users()
+			.messages()
+			.get(
+				userId="me", id=mid, format="metadata", metadataHeaders=["From", "Subject", "Date"]
+			)
+			.execute()
+		)
+		headers = {h["name"]: h["value"] for h in msg.get("payload", {}).get("headers", [])}
+		sender = headers.get("From", "?")
+		subject = headers.get("Subject", "(no subject)")
+		snippet = msg.get("snippet", "").strip()
+		rows.append(f"From: {sender}\nSubject: {subject}\n{snippet}\n")
+	return "Gmail results:\n\n" + "\n".join(rows)
+
+
+if __name__ == "__main__":
+	mcp.run()

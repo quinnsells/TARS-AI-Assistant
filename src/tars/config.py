@@ -22,6 +22,7 @@ class Settings:
 	db_path: str
 	host: str
 	port: int
+	mcp_servers: tuple[str, ...]  # which provider MCP servers to spawn (apple, google, m365, toy)
 
 
 def _omlx_api_key_from_settings() -> str | None:
@@ -42,4 +43,9 @@ def load_settings() -> Settings:
 		db_path=os.environ.get("TARS_DB_PATH", "tars.db"),
 		host=os.environ.get("TARS_HOST", "127.0.0.1"),
 		port=int(os.environ.get("TARS_PORT", "8765")),
+		mcp_servers=_parse_servers(os.environ.get("TARS_MCP_SERVERS", "apple")),
 	)
+
+
+def _parse_servers(raw: str) -> tuple[str, ...]:
+	return tuple(name.strip() for name in raw.split(",") if name.strip())

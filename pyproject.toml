@@ -15,6 +15,10 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-asyncio", "ruff"]
+# Provider integrations. Install only the ones you use, e.g. `pip install -e ".[apple]"`.
+apple = ["pyobjc-framework-EventKit", "pyobjc-framework-Contacts"]
+google = ["google-api-python-client", "google-auth-oauthlib", "google-auth-httplib2"]
+m365 = ["msal"]
 
 [build-system]
 requires = ["hatchling"]
