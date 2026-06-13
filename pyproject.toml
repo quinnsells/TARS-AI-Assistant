@@ -19,6 +19,7 @@ dev = ["pytest", "pytest-asyncio", "ruff"]
 apple = ["pyobjc-framework-EventKit", "pyobjc-framework-Contacts"]
 google = ["google-api-python-client", "google-auth-oauthlib", "google-auth-httplib2"]
 m365 = ["msal"]
+ui = ["rumps"]  # macOS menu-bar app (src/tars/menubar.py)
 
 [build-system]
 requires = ["hatchling"]

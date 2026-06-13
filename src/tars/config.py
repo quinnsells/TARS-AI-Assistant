@@ -23,6 +23,8 @@ class Settings:
 	host: str
 	port: int
 	mcp_servers: tuple[str, ...]  # which provider MCP servers to spawn (apple, google, m365, toy)
+	operator_name: str | None
+	operator_email: str | None
 
 
 def _omlx_api_key_from_settings() -> str | None:
@@ -44,6 +46,8 @@ def load_settings() -> Settings:
 		host=os.environ.get("TARS_HOST", "127.0.0.1"),
 		port=int(os.environ.get("TARS_PORT", "8765")),
 		mcp_servers=_parse_servers(os.environ.get("TARS_MCP_SERVERS", "apple")),
+		operator_name=os.environ.get("TARS_OPERATOR_NAME") or None,
+		operator_email=os.environ.get("TARS_OPERATOR_EMAIL") or None,
 	)
 
 

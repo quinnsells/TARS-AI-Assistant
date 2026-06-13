@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>TARS · Command Center</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+	<link
+		href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+		rel="stylesheet"
+	/>
+	<link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
+	<link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+	<div class="atmos" aria-hidden="true"></div>
+	<div class="scanlines" aria-hidden="true"></div>
+	<div class="grain" aria-hidden="true"></div>
+
+	<div id="boot" class="boot">
+		<pre id="boot-log" class="boot-log"></pre>
+	</div>
+
+	<div class="console" id="console">
+		<header class="missionbar">
+			<div class="brand">
+				<span class="reticle"><span class="reticle-core"></span></span>
+				<span class="wordmark">TARS</span>
+				<span class="divider"></span>
+				<span class="subtitle">MISSION&nbsp;CONTROL</span>
+			</div>
+			<div class="mission-meta">
+				<span class="metric"><span class="metric-k">STARDATE</span><span class="metric-v" id="clock">—</span></span>
+			</div>
+			<div class="link">
+				<span class="led" id="link-led"></span>
+				<span id="link-label">CORE&nbsp;LINK</span>
+			</div>
+		</header>
+
+		<main class="layout">
+			<aside class="rail">
+				<section class="panel" data-corner>
+					<div class="panel-h">
+						<span class="panel-title">BRAIN</span>
+						<span class="led" id="brain-led"></span>
+					</div>
+					<div class="panel-b">
+						<div class="kv"><span class="k">MODEL</span><span class="v mono" id="model-name">—</span></div>
+						<div class="kv"><span class="k">STATE</span><span class="v" id="brain-state">SCANNING</span></div>
+						<div class="kv"><span class="k">UPTIME</span><span class="v mono" id="uptime">—</span></div>
+					</div>
+				</section>
+
+				<section class="panel" data-corner>
+					<div class="panel-h">
+						<span class="panel-title">SUBSYSTEMS</span>
+						<span class="badge" id="tool-count">0&nbsp;TOOLS</span>
+					</div>
+					<div class="panel-b providers" id="providers">
+						<div class="provider-skeleton">awaiting telemetry…</div>
+					</div>
+				</section>
+
+				<section class="panel" data-corner>
+					<div class="panel-h">
+						<span class="panel-title">SESSION</span>
+					</div>
+					<div class="panel-b">
+						<div class="kv"><span class="k">ID</span><span class="v mono" id="session-id">—</span></div>
+						<div class="kv"><span class="k">TURNS</span><span class="v mono" id="turn-count">0</span></div>
+						<div class="kv"><span class="k">MODE</span><span class="v" id="mode-label">DEEP</span></div>
+					</div>
+					<button type="button" class="ghost-btn" id="reset-session">↻ NEW SESSION</button>
+				</section>
+			</aside>
+
+			<section class="conversation">
+				<div class="stream" id="stream"></div>
+
+				<form class="command" id="command" autocomplete="off">
+					<span class="prompt-glyph">›</span>
+					<textarea
+						id="input"
+						class="command-input"
+						rows="1"
+						placeholder="Transmit to TARS…"
+						spellcheck="false"
+					></textarea>
+					<div class="command-controls">
+						<button type="button" class="effort" id="effort" data-mode="deep" title="Toggle reasoning effort">
+							<span class="effort-dot"></span><span id="effort-label">DEEP</span>
+						</button>
+						<button type="submit" class="send" id="send">SEND<span class="send-arrow">→</span></button>
+					</div>
+				</form>
+			</section>
+		</main>
+	</div>
+
+	<script src="/static/vendor/marked.umd.js"></script>
+	<script src="/static/vendor/katex/katex.min.js"></script>
+	<script src="/static/vendor/katex/contrib/auto-render.min.js"></script>
+	<script src="/static/app.js"></script>
+</body>
+</html>

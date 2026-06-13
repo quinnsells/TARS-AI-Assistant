@@ -85,5 +85,65 @@ class Store:
 		).fetchall()
 		return [dict(r) for r in reversed(rows)]
 
+	async def messages_after(
+		self, session_id: str, after_id: int, limit: int = 50
+	) -> list[dict[str, Any]]:
+		"""Verbatim messages with id > after_id (i.e. not yet folded into the summary)."""
+		return await asyncio.to_thread(self._messages_after, session_id, after_id, limit)
+
+	def _messages_after(self, session_id: str, after_id: int, limit: int) -> list[dict[str, Any]]:
+		rows = self._conn.execute(
+			"SELECT id, role, content FROM messages WHERE session_id = ? AND id > ? "
+			"ORDER BY id ASC LIMIT ?",
+			(session_id, after_id, limit),
+		).fetchall()
+		return [dict(r) for r in rows]
+
+	async def get_summary(self, session_id: str) -> tuple[str | None, int]:
+		"""(summary, through_id). (None, 0) when nothing has been summarized yet."""
+		return await asyncio.to_thread(self._get_summary, session_id)
+
+	def _get_summary(self, session_id: str) -> tuple[str | None, int]:
+		row = self._conn.execute(
+			"SELECT summary, through_id FROM session_summary WHERE session_id = ?",
+			(session_id,),
+		).fetchone()
+		return (row["summary"], row["through_id"]) if row else (None, 0)
+
+	async def set_summary(self, session_id: str, summary: str, through_id: int) -> None:
+		await asyncio.to_thread(self._set_summary, session_id, summary, through_id)
+
+	def _set_summary(self, session_id: str, summary: str, through_id: int) -> None:
+		self._conn.execute(
+			"INSERT INTO session_summary(session_id, summary, through_id) VALUES (?, ?, ?) "
+			"ON CONFLICT(session_id) DO UPDATE SET summary = excluded.summary, "
+			"through_id = excluded.through_id",
+			(session_id, summary, through_id),
+		)
+		self._conn.commit()
+
+	# --- durable memory (cross-session facts) ----------------------------------------------
+	# Embedding stays NULL for now; retrieval injects all recent memories. sqlite-vec KNN is the
+	# upgrade path once the corpus is large enough to need semantic ranking.
+
+	async def add_memory(self, kind: str, text: str) -> None:
+		await asyncio.to_thread(self._add_memory, kind, text)
+
+	def _add_memory(self, kind: str, text: str) -> None:
+		self._conn.execute(
+			"INSERT INTO memory(kind, text, embedding, created_at) VALUES (?, ?, NULL, ?)",
+			(kind, text, int(time.time())),
+		)
+		self._conn.commit()
+
+	async def recent_memories(self, limit: int = 40) -> list[dict[str, Any]]:
+		return await asyncio.to_thread(self._recent_memories_mem, limit)
+
+	def _recent_memories_mem(self, limit: int) -> list[dict[str, Any]]:
+		rows = self._conn.execute(
+			"SELECT id, kind, text FROM memory ORDER BY id DESC LIMIT ?", (limit,)
+		).fetchall()
+		return [dict(r) for r in reversed(rows)]
+
 	def close(self) -> None:
 		self._conn.close()

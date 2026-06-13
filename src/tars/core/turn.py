@@ -16,7 +16,9 @@ from typing import Any
 
 from .context import assemble_context
 from .llm import LLMClient, ToolCall, ToolCallAccumulator
+from .memory import extract_memories
 from .store import Store
+from .summary import maybe_summarize
 from .tools import ToolRegistry, run_tool
 from .types import (
 	TurnRequest,
@@ -26,6 +28,9 @@ from .types import (
 	tool_call_event,
 	tool_result_event,
 )
+
+# Holds references to fire-and-forget summary tasks so they aren't garbage-collected mid-run.
+_bg_tasks: set[asyncio.Task] = set()
 
 
 class ConfirmGate:
@@ -83,11 +88,15 @@ async def run_turn(
 	messages = await assemble_context(req, store)
 	tools = registry.schemas() or None
 
+	# Low temperature: this is a fact-grounded assistant, not a creative writer. Higher temps
+	# make a local model fabricate (invented emails, fake senders). Deep stays tightest.
+	temperature = 0.5 if req.effort == "fast" else 0.3
+
 	final_text = ""
 	while True:
 		acc = ToolCallAccumulator()
 		assistant_text = ""
-		async for delta in llm.stream(messages, tools):
+		async for delta in llm.stream(messages, tools, temperature=temperature):
 			if delta.tool_call is not None:
 				acc.add(delta.tool_call)
 				continue
@@ -136,4 +145,16 @@ async def run_turn(
 
 	final_text = final_text.strip()
 	await store.add_message(req.session_id, "assistant", final_text, req.modality)
+
+	# Fire-and-forget background passes: fold old turns into the rolling summary, and extract any
+	# durable facts about the operator. Detached so they never delay the response or hold the SSE
+	# connection open; the set keeps references until they finish.
+	for coro in (
+		maybe_summarize(req.session_id, store, llm),
+		extract_memories(req.content, final_text, store, llm),
+	):
+		task = asyncio.create_task(coro)
+		_bg_tasks.add(task)
+		task.add_done_callback(_bg_tasks.discard)
+
 	yield done_event(final_text)

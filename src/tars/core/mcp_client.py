@@ -46,9 +46,10 @@ class MCPConnection:
 	async def close(self) -> None:
 		await self._stack.aclose()
 
-	async def register_into(self, registry: ToolRegistry) -> None:
+	async def register_into(self, registry: ToolRegistry) -> list[str]:
 		assert self.session is not None, "connect() first"
 		listing = await self.session.list_tools()
+		names: list[str] = []
 		for tool in listing.tools:
 			registry.register(
 				Tool(
@@ -59,6 +60,8 @@ class MCPConnection:
 					run=self._make_runner(tool.name),
 				)
 			)
+			names.append(tool.name)
+		return names
 
 	def _make_runner(self, name: str):
 		async def run(args: dict[str, Any]) -> str:

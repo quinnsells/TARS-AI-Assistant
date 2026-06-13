@@ -73,6 +73,14 @@ class LLMClient:
 		self._client = client
 		self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
+	async def complete(self, messages: list[dict[str, Any]], *, temperature: float = 0.2) -> str:
+		"""Non-streaming convenience: collect a full completion as text (no tools)."""
+		parts: list[str] = []
+		async for delta in self.stream(messages, None, temperature=temperature):
+			if delta.content:
+				parts.append(delta.content)
+		return "".join(parts).strip()
+
 	async def stream(
 		self,
 		messages: list[dict[str, Any]],

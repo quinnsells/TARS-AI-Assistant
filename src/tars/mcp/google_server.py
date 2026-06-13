@@ -13,8 +13,10 @@ Run standalone:  python -m tars.mcp.google_server
 
 from __future__ import annotations
 
+import base64
 import datetime
 import os
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +28,7 @@ mcp = FastMCP("tars-google")
 
 SCOPES = [
 	"https://www.googleapis.com/auth/gmail.readonly",
+	"https://www.googleapis.com/auth/gmail.send",
 	"https://www.googleapis.com/auth/calendar.readonly",
 ]
 
@@ -33,8 +36,10 @@ try:
 	from mcp.types import ToolAnnotations
 
 	_READ_ONLY: dict[str, Any] = {"annotations": ToolAnnotations(readOnlyHint=True)}
+	_WRITE: dict[str, Any] = {"annotations": ToolAnnotations(readOnlyHint=False)}
 except Exception:  # pragma: no cover
 	_READ_ONLY = {}
+	_WRITE = {}
 
 
 def _config_dir() -> Path:
@@ -166,6 +171,29 @@ def gmail_search(query: str, max_results: int = 10) -> str:
 		snippet = msg.get("snippet", "").strip()
 		rows.append(f"From: {sender}\nSubject: {subject}\n{snippet}\n")
 	return "Gmail results:\n\n" + "\n".join(rows)
+
+
+@mcp.tool(
+	description=(
+		"Send an email from the operator's Gmail account. `to` must be a real email address "
+		"(look it up in contacts first if you only have a name). This sends a REAL message and "
+		"requires user confirmation. Do not invent recipients."
+	),
+	**_WRITE,
+)
+def gmail_send(to: str, subject: str, body: str, cc: str = "") -> str:
+	svc = _service("gmail", "v1")
+	# No From header — Gmail sends as the authenticated account automatically.
+	msg = EmailMessage()
+	msg["To"] = to
+	if cc:
+		msg["Cc"] = cc
+	msg["Subject"] = subject
+	msg.set_content(body)
+	raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+	sent = svc.users().messages().send(userId="me", body={"raw": raw}).execute()
+	cc_note = f" (cc {cc})" if cc else ""
+	return f"Email sent to {to}{cc_note}. Message id: {sent.get('id')}."
 
 
 if __name__ == "__main__":
