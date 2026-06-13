@@ -20,6 +20,22 @@ apple = ["pyobjc-framework-EventKit", "pyobjc-framework-Contacts"]
 google = ["google-api-python-client", "google-auth-oauthlib", "google-auth-httplib2"]
 m365 = ["msal"]
 ui = ["rumps"]  # macOS menu-bar app (src/tars/menubar.py)
+# Voice loop (Apple-Silicon, on-device): Parakeet STT + Kokoro TTS + mic/speaker I/O.
+# Kokoro G2P: misaki (base) + spacy en model (run: python -m spacy download en_core_web_sm),
+# with phonemizer-fork + espeakng-loader for the bundled espeak-ng OOV fallback.
+voice = [
+	"parakeet-mlx",
+	"mlx-audio",
+	"sounddevice",
+	"soundfile",
+	"numpy",
+	"misaki",
+	"num2words",
+	"spacy",
+	"phonemizer-fork",
+	"espeakng-loader",
+	"pynput",
+]
 
 [build-system]
 requires = ["hatchling"]
